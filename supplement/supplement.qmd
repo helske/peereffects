@@ -1,0 +1,836 @@
+---
+title: Online supplement for "Heterogeneous workplace peer effects in fathers’ parental leave uptake in Finland"
+bibliography:
+  - refs.bib
+csl: apa.csl
+crossref:
+  fig-title: '**Figure**'
+  fig-labels: arabic
+  title-delim: "**.**"
+  eq-prefix: ""
+  fig-prefix: ""
+  tbl-prefix: ""
+format: typst
+number-sections: true
+section-numbering: "S1.1.a"
+shift-heading-level-by: -1
+tbl-colwidths: false
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{=typst}
+// S-prefixed numbering of figures and tables, also in cross-references
+#set figure(numbering: "S1")
+// left-align figure and table captions
+#show figure.caption: set align(left)
+// compact tables: smaller text, no justification, content-sized columns
+//#show figure.where(kind: "quarto-float-tbl"): set text(size: 8.5pt)
+#show table.cell: set par(justify: false)
+#set table(inset: (x: 4pt, y: 3pt))
+// compact tables (body only, captions unchanged): the long table by
+// education and birth year, and wide tables whose columns must fit on one line
+#show <tbl-edu-year>: it => { show table: set text(size: 8.5pt); show table: set table(inset: (x: 4pt, y: 1.8pt)); it }
+#show <tbl-edu-period>: it => { show table: set text(size: 9pt); it }
+#show <tbl-period-past>: it => { show table: set text(size: 9pt); it }
+#show <tbl-modifiers>: it => { show table: set text(size: 9pt); it }
+#show <tbl-history-contrasts>: it => { show table: set text(size: 9pt); it }
+#show <tbl-past>: it => { show table: set text(size: 9pt); it }
+#show <tbl-occupation>: it => { show table: set text(size: 9pt); it }
+#show <tbl-wp-occ>: it => { show table: set text(size: 9pt); it }
+// long tables may break across pages
+//#show figure.where(kind: "quarto-float-tbl"): set block(breakable: true)
+#show ref: it => {
+  let el = it.element
+  if el != none and el.func() == figure {
+    let n = counter(figure.where(kind: el.kind)).at(el.location())
+    link(el.location(), numbering("S1", ..n))
+  } else if el != none and el.func() == heading and el.numbering != none {
+    // references trim the "S" prefix of the section numbering, so add it back
+    let n = counter(heading).at(el.location())
+    link(el.location(), [#it.supplement~#numbering(el.numbering, ..n)])
+  } else {
+    it
+  }
+}
+```
+
+```{r}
+#| include: false
+# tables are computed from the saved causal effect summaries
+source("../codes/table_helpers.R")
+main <- readRDS("../result_files/causal_effects_wp_occ_fb.rds")
+experienced <- readRDS("../result_files/causal_effects_wp_occ_exp.rds")
+wp <- readRDS("../result_files/causal_effects_wp_fb.rds")
+gap8 <- readRDS("../result_files/causal_effects_wp_occ_gap.rds")
+# main model averaged over the same focal births as the refit (time gap > 8 months)
+main_gap8 <- readRDS("../result_files/causal_effects_wp_occ_fb_main_gap8.rds")
+# model refitted to focal births from the 2010-2012 policy period onwards
+r2010 <- readRDS("../result_files/causal_effects_wp_occ_2010.rds")
+tip <- tipping_table("../result_files/sensitivity_confounder_u_wp_occ_fb.rds")
+col_labels <- c(
+  do0 = "do(no quota) (%)", do1 = "do(quota) (%)", ace = "Peer effect (pp)",
+  pct_increase = "Relative increase (%)", n = "Births",
+  group_a = "Group a", group_b = "Group b", quantity = "Quantity",
+  estimate = "Estimate (95% PI)", prob_greater = "P(a > b)"
+)
+# combine "earlier fathers" and "prior leave-taking" into one column
+merge_history <- function(x) {
+  h <- "Earlier fathers in the workplace context"
+  p <- "Prior leave-taking"
+  if (all(c(h, p) %in% names(x))) {
+    x <- x |>
+      mutate(
+        `Prior quota users` = if_else(
+          .data[[h]] == "No earlier fathers", "No earlier fathers",
+          as.character(.data[[p]])
+        ),
+        .before = 1
+      ) |>
+      select(-all_of(c(h, p)))
+  }
+  x
+}
+# education codes in the results tables: B, US, LT, HT
+edu_short <- c(
+  "Basic" = "B", "Upper secondary" = "US", "Lower tertiary" = "LT",
+  "Higher tertiary" = "HT", "Higher tertiary (or more)" = "HT"
+)
+shorten_edu <- function(x) {
+  for (v in names(x)) {
+    if (!is.character(x[[v]]) && !is.factor(x[[v]])) next
+    val <- as.character(x[[v]])
+    if (v %in% c("Comparison", "group_a", "group_b")) {
+      # "Basic vs Upper secondary" -> "B vs US", kept on one line
+      parts <- strsplit(val, " vs ", fixed = TRUE)
+      val <- vapply(parts, \(pp) {
+        pp <- ifelse(pp %in% names(edu_short), edu_short[pp], pp)
+        gsub(" ", "\u00a0", paste(pp, collapse = " vs "), fixed = TRUE)
+      }, character(1))
+    } else {
+      hit <- val %in% names(edu_short)
+      val[hit] <- edu_short[val[hit]]
+    }
+    x[[v]] <- val
+  }
+  x
+}
+tab <- function(x, nowrap = character()) {
+  x <- merge_history(x)
+  x <- shorten_edu(x)
+  # thousands separators for the birth counts
+  if ("n" %in% names(x)) x$n <- formatC(x$n, format = "d", big.mark = ",")
+  names(x) <- ifelse(names(x) %in% names(col_labels), col_labels[names(x)], names(x))
+  # optionally keep header names and the values of the given columns on one line
+  if (length(nowrap)) {
+    nb <- \(v) gsub(" ", "\u00a0", gsub("-", "\u2011", v, fixed = TRUE), fixed = TRUE)
+    for (v in intersect(nowrap, names(x))) x[[v]] <- nb(as.character(x[[v]]))
+    names(x) <- gsub(" ", "\u00a0", names(x), fixed = TRUE)
+  }
+  knitr::kable(x)
+}
+```
+## Data
+
+The source data used in this study are only accessible via Statistics Finland’s remote access system FIONA, available from the data holders upon reasonable request pending their permission. Datasets were prepared in R [@rcore2025] using the R packages `haven` [@wickham2025] and `data.table` [@barrett2026]. Replication codes for sample construction and analysis are available in the GitHub Supplement (https://anonymous.4open.science/r/peereffects-68CE).
+
+### Peers and sample
+
+As a starting point, we considered all births between 1 April 2005 and 31 December 2021 where the child's father was employed at the time of birth. The time range was selected due to the availability of parental leave data and to account for all possible leave taken by a father (i.e., two years following the birth).
+
+The unit of analysis was a birth event of a father, identified by the father and the date of birth, with multiple births such as twins counted as one; a father could have several births in the data, in the same or in different workplaces. We grouped the births into *workplace contexts* by the father's workplace and occupation (2010 classification scheme by Statistics Finland) at the time of the birth and ordered them by birth date. For each birth, the *peer birth* was the immediately preceding birth in the same workplace context, and we call its father the *peer*, regardless of whether he took leave. The birth sequences, defining the peers and the leave-taking histories, were constructed from all of these births.
+
+The *focal births* of the analysis were selected from the births in the sequences, and we call their fathers *focal fathers*. Births that did not meet the criteria remained in the sequences as peers and as part of the history. The same father could therefore be a focal father for one of his births and a peer for a later birth in the workplace, and, if he had several births, a focal father or a peer more than once. Table @tbl-flow shows the selection steps. Focal births were born from 1 February 2007 to fathers who were eligible for the 2007 parental leave reform, lived in mainland Finland, and worked in a workplace with at most 100 employees at the end of the birth year, as fathers in larger workplaces are less likely to be peers. We excluded births where the mother had special maternity leave, and births where the mother did not take any leave or the father took leave before her, so that the policy period was always determined by the mother's leave. Fathers in the armed forces or with unknown occupation, and workplaces in industry classes T (activities of households as employers) or U (extraterritorial organisations), were excluded due to the small number of cases, as were births with missing earnings of the father or the mother. Finally, the focal birth had to have a peer birth, with known information on whether the focal father already worked at the workplace at the peer's birth; this excluded 38.5 percent of the otherwise eligible births. For experienced fathers, we further excluded births with a missing birth date of the father's previous child and births where the father's own previous child was born after the peer's child, so that no birth of the father's own fell between the peer birth and the focal birth. Finally, the focal births were split into those of first-time fathers, 86,825 births in 43,156 workplace contexts and 34,681 workplaces, and those of experienced fathers, 98,200 births of 82,361 fathers in 38,293 workplace contexts and 30,736 workplaces. The analytic sample covered 31.4% of the births to employed first-time fathers, 32.8% of their workplace contexts and 36.7% of their workplaces. For experienced fathers, the corresponding shares were 24.6% of births, 28.3% of fathers, 23.4% of workplace contexts and 27.2% of workplaces.
+
+| Step | Births | Fathers | Contexts | Workplaces |
+|:---|---:|---:|---:|---:|
+| Births to employed fathers, Apr 2005–Dec 2021 | 763,058 | 450,152 | 245,999 | 157,815 |
+| Workplace with ≤ 100 employees in some year          | 507,698 | 317,177 | 153,509 | 73,366 |
+| Birth in February 2007 or later                      | 450,154 | 288,083 | 143,472 | 71,970 |
+| Father eligible for the 2007 reform or later         | 448,133 | 286,937 | 143,119 | 71,910 |
+| Father lives in mainland Finland                     | 445,764 | 285,381 | 142,296 | 71,512 |
+| Workplace with ≤ 100 employees in the birth year     | 359,136 | 234,618 | 135,914 | 70,819 |
+| Mother had no special maternity leave                | 357,600 | 233,812 | 135,625 | 70,767 |
+| Mother took the first leave                          | 356,360 | 233,053 | 135,395 | 70,740 |
+| Father not in the armed forces                       | 355,874 | 232,695 | 135,239 | 70,713 |
+| Father's occupation known                            | 348,264 | 228,714 | 129,759 | 70,470 |
+| Workplace not in industries T or U                   | 348,229 | 228,695 | 129,732 | 70,452 |
+| Father's and mother's earnings known                 | 346,068 | 227,320 | 129,247 | 70,394 |
+| Peer birth exists, overlap known                     | 212,762 | 153,183 | 62,874 | 46,952 |
+| Previous child's birth date known                    | 211,432 | 152,080 | 62,636 | 46,801 |
+| Previous child born before the peer's child          | 185,025 | 144,442 | 57,733 | 44,139 |
+
+: Selection of the focal births: the numbers of births, fathers, workplace contexts and workplaces remaining after each step. Births from the second row onward form the birth sequences that define peers and leave-taking histories; the subsequent steps select the focal births. The last two steps concern only experienced fathers. {#tbl-flow}
+
+
+### Outcome variable
+
+*Took father's quota*, a binary variable with a value of 1 if the father took at least 19 days of parental leave in total (i.e., beyond the 18 days fathers can take with the mother around birth) and 0 if not. These were obtained from the parental allowance registers of KELA. For multiple births (e.g. twins), leave was linked to only one child and was therefore not calculated differently to a single birth.
+
+### Focal-specific covariates
+
+-   *Policy period* (2007–2009, 2010–2012, or 2013–2021), a categorical variable, was determined by the start of the first child-specific parental leave: a birth belonged to the 2010–2012 (2013–2021) period if this leave started on 1 January 2010 (2013) or later. First leave is usually by mother, as maternity leave starts by default six weeks before the due date. Since we excluded births where the father took leave before the mother, the policy period was always determined by the mother's leave, not by the father's own leave decision.
+-   *Calendar time* was the date of birth. It entered the model as a continuous variable, through birth-month effects, and through year-specific effects by industry and region.
+-   *Region* was the region of Finland in which the father resided (18 categories).
+-   *Occupation* was the broad classification of the father's occupation using Statistics Finland's Classification of Occupations 2010. Nine categories, as the those with occupation code 0 (Armed forces) and X (Unknown occupation) were excluded.
+-   *Father age* and *mother age* were ages in years (continuous variable).
+-   *Father education* and *mother education* were categorical variables with the highest educational qualification of the father and the mother respectively. There were four categories: basic education (at most compulsory schooling only), upper secondary (including general and vocational), lower tertiary (bachelor's degree or equivalent), and higher tertiary (master's degree or equivalent, or higher, e.g., a doctorate).
+-   *Earnings decile* and *mother's earnings decile* were based on earnings in the year preceding the birth. Deciles were computed separately for each birth year, among individuals with positive earnings, jointly for the first-time and experienced focal fathers of the final sample, with an additional category for no earnings (11 categories in total). For first-time focals, 1.4% of fathers and 8.1% of mothers were coded as having no earnings. For the interactions with the policy periods and calendar time, the father's earnings were represented by an indicator for no earnings and the decile as a linear rank.
+-   *Mother higher earnings* indicated whether the mother had higher earnings than the father.
+-   For experienced fathers, *own previous leave* combined whether the father used the quota for his previous child (yes, no, unknown, birth before May 2005) with the policy period of the previous birth, and *policy period change* indicated whether the previous and the focal birth fell in different policy periods.
+    
+### Workplace- and peer-specific independent variables
+
+-   *Peer leave* indicated whether the peer took father's quota.
+-   *Age gap* was the time in days between the peer birth and the focal birth.
+-   *Peer education* was the peer's education (four categories), and *peer education relative to the focal father* indicated whether the peer had the same, higher or lower education than the focal.
+-   *Peer first birth* indicated whether the peer birth was the peer's first.
+-   *Overlap* indicated whether the focal father already worked at the workplace at the peer birth.
+-   *Number of employees* and *sex ratio* (proportion of men) were calculated as means over the three years preceding the birth year, both for the focal birth and for the peer birth. Employees were considered part of a workforce if their employment in that workplace was their main activity in a calendar year. When fewer than three years were available, the mean was computed over the available years, and if no preceding year was available, the value at the end of the birth year was used. *Workplace age* was the number of years the workplace had existed before the birth year (0, 1, 2, 3+).
+-   *Industry* of the workplace using the sections of Statistics Finland's Standard Industrial Classification TOL 2008 (19 categories, after excluding 2 categories, U and T).
+-   *Sector* of the workplace, either private or public.
+-   *Cumulative prior leave-taking* was the number of unique fathers, excluding the peer and the focal father, who had a child born while working in the workplace context between 1 April 2005 and the peer birth and used the quota for that child, categorised as 0, 1, 2, 3, 4, and 5 or more. 
+-   *No history* indicated that the workplace context had no births before the peer birth since 1 April 2005. This was used to distinguish these contexts from those with earlier fathers but no prior quota users.
+-   The corresponding variables for the other occupation groups of the same workplace, *cumulative prior leave-taking in other occupations* and *no history in other occupations*, were defined in the same way.
+-   *Peers' mean quota use in the year–industry and year–region cells* was the proportion of peers who took the quota among the focal births of the same birth year and industry (or region), excluding the focal father's own workplace. These were included to account for differences in the peers' quota use between the year–industry and year–region cells (see @sec-modelling).
+
+The first father's quota (bonus leave) was introduced in 2003, so fathers with births before that could not have used it. As our data cover births and their quota use only from April 2005 onwards, the history of the workplace contexts since 2003 is incomplete in the early years of the data: the cumulative prior leave-taking omits quota users with births in 2003–March 2005, and some workplace contexts classified as having no earlier fathers may have had fathers with births in this period. The former issue is minor, as quota use was rare at the time: based on the 10,640 quota users in 2003–2005 [@kellokumpu2007], we estimate that about 7,300 quota users had a child between January 2003 and March 2005, which would amount to approximately 0.03 missing quota users per workplace context (Table @tbl-flow). Misclassifying workplace contexts as having no earlier fathers is likely more common, as any father with a birth in this period counts, not only quota users, but this mainly affects the early years of the data, as the observed period before the peer birth grows over time. We assess the impact of both in the sensitivity analysis using only births from 2010 onwards.
+
+## Details on the causal inference
+
+Our causal inference approach is based on structural causal models (SCM; @pearl2009). An intervention on an SCM is denoted by $\textrm{do}(X = x)$, which changes the functional relationships of the model such that the variables in $X$ always attain the values $x$ irrespective of their causes in the SCM. The joint probability distribution of another set of variables $Y$ under this intervention is denoted by $P(Y \mid \textrm{do}(X = x))$, or just $P(Y \mid \textrm{do}(X))$. This distribution is the causal effect of $X$ on $Y$. For example, what is the probability of the next father using the quota if we were to make his peer use the quota, as opposed to preventing the peer from using it? Identifiability of the causal effect means that we can express this distribution using purely observational quantities, i.e., the joint distribution of the observed variables of the SCM. We call such expressions identifying functionals. If our causal effect of interest is identifiable, we can, based on the form of the identifying functional and the characteristics of our data, choose a suitable statistical model for estimating the causal effect from observed data.
+
+SCMs can be represented by directed acyclic graphs (DAG) where vertices (nodes) correspond to variables and directed edges (arrows) denote causal functional relationships, e.g. an edge from $A$ to $B$ denotes that $A$ is a cause of $B$. Bidirected edges $A \leftrightarrow B$ denote unobserved common causes of $A$ and $B$. Figure @fig-dag shows the assumed causal graph of fathers' parental leave uptake from the perspective of a focal birth ($f$), its peer birth ($p$), and the history of the workplace before the peer birth ($h$). Each node represents a cluster of connected variables, which simplifies the graph representation and the assessment of causal identification [@tikka2023]. More specifically,
+
+-   $C$ represents the global context: family policy (the 2010 and 2013 reforms), and national trends in leave-taking, overall and by industry, region, occupation, education and earnings. It can affect the other variables at a particular point in time, for example through changes in parental leave policies, changing norms in society, and seasonality (e.g., via the availability of child care).
+-   $W$ depicts the workplace structure, such as its sector, industry, size and sex ratio. It persists over time ($W_h \to W_p \to W_f$) and affects the workplace leave culture, the fathers who work there, the timing of births and leave uptake.
+-   $G$ is the workplace leave culture: the norms and practices regarding fathers' leave in the workplace at the time of the birth, such as the attitudes of supervisors and coworkers towards fathers taking leave. It is shaped by the leave-taking history before the peer birth ($Z_h \to G_p$, $Z_h \to G_f$) and by the peer's leave ($L_p \to G_f$).
+-   $F$ contains the characteristics of the father and the mother, such as occupation, region of residence, age, education and earnings. They affect the timing of births and leave uptake.
+-   $T$ is the date of birth. The time of the focal birth $T_f$ can depend on the time of the peer birth $T_p$.
+-   $L$ is the father's leave uptake. The peer's leave $L_p$ affects the focal father's leave $L_f$ directly and through the workplace leave culture $G_f$, and the age gap $T_f - T_p$ can affect how much the peer's leave matters.
+-   $Z_h$ represents the leave-taking history of the workplace before the peer birth. In addition to shaping the leave culture, it can affect the leave-taking decisions of both the peer and the focal father ($Z_h \to L_p$, $Z_h \to L_f$).
+- The dashed bidirected edges denote unobserved factors that could affect both the workplace structure and which fathers work there ($W \leftrightarrow F$), as well as the workplace leave culture and the fathers' leave uptake ($G \leftrightarrow L$, $G_h, W_h \leftrightarrow Z_h$).
+
+
+![A causal graph of the assumed relationships between variables related to fathers' parental leave uptake: the workplace's history ($h$), the peer birth ($p$) and the focal birth ($f$). Dashed bidirected edges denote unobserved confounders.](../figures/dag.png){#fig-dag width="100%"}
+
+
+Our graph encodes some assumptions needed for the identification. First, we assume that the workplace leave culture at the peer birth affects the culture at the focal birth only through the peer's leave and the workplace structure ($G_p \to L_p \to G_f$, $G_p \to W_f \to G_f$), and any other similarity between $G_p$ and $G_f$ is due to their common causes in the graph, such as the global context, the workplace structure and the leave-taking history: there is no direct effect $G_p \to G_f$ and no unobserved common cause $G_p \leftrightarrow G_f$. Short-lived changes in the leave culture that affect only one of the births are allowed ($L_p \leftrightarrow G_p$, $L_f \leftrightarrow G_f$), but unobserved lasting changes that affect the leave culture at both births, such as a new supervisor or HR policy, violate this assumption. As the leave culture is in practice unobserved, such violations act as an unobserved common cause of the two leave decisions ($L_p \leftrightarrow L_f$). The sensitivity analysis in @sec-unobserved-confounding assesses how sensitive our results are to such violations.
+
+Second, we assume that the peer's leave does not directly affect the timing of the focal birth ($L_p \not\to T_f$), the workplace structure at the focal birth ($L_p \not\to W_f$), or the characteristics of the focal father ($L_p \not\to F_f$). In particular, whether a father joins the workplace, and when his child is born, does not depend on the peer's leave. This assumption concerns only the most recent peer: the leaves of earlier fathers, part of the leave-taking history $Z_h$, may affect the timing and workplace structure of later births through the leave culture they shape ($Z_h \to G_p \to T_f$, $Z_h \to G_p \to W_f$).
+
+### Identification
+
+Our interest is in the causal effect of the peer's leave $L_p$ on the focal father's leave $L_f$ conditional on variables $V_f$ that are not affected by the peer's leave, such as education $E_f$ (contained in $F_f$), the time of birth $T_f$ at a given resolution (e.g., birth year or policy period), the cumulative prior leave-taking $Z_h$, or workplace size. For our main hypotheses, $V_f = \{E_f, T_f\}$. Using backdoor adjustment in the causal graph, we obtain the identifying functional
+$$
+P(L_f \mid \textrm{do}(L_p), V_f) = \sum_{R_f} P(L_f \mid L_p, E_f, T_f, S_f)\, P(R_f \mid V_f),
+$$
+where $S_f$ is a shorthand notation for $\{C_f, Z_h, W_f, T_p, F_f \setminus E_f\}$ (the backslash denotes the set difference, i.e., father-specific covariates apart from education), $R_f = \{E_f, T_f, S_f\} \setminus V_f$ contains the remaining variables, and the summation is replaced by an integral for continuous variables within $R_f$. The adjustment set does not include the leave culture $G$, so under our assumptions it need not be observed. Without the first assumption, that is, with an edge $G_p \to G_f$ or an unobserved common cause of $G_p$ and $G_f$ such as a lasting change in the workplace, there would be backdoor paths such as $L_p \leftarrow G_p \to G_f \to L_f$, and we would need to adjust for $G_p$ to block them. This formula can be understood such that we must model the leave uptake of the focal father given $L_p$, $E_f$, $T_f$, and $S_f$, and average it over the distribution of $R_f$ given $V_f$, for which we use its empirical distribution among the focal births with the given values of $V_f$ [@hernan2020]. We define the peer effect as the (conditional) average causal effect (ACE)
+$$
+P(L_f = 1 \mid \textrm{do}(L_p = 1), V_f) - P(L_f = 1 \mid \textrm{do}(L_p = 0), V_f).
+$$
+The overall peer effect, an unconditional ACE, corresponds to an empty $V_f$, and the relative peer effect divides the peer effect by $P(L_f = 1 \mid \textrm{do}(L_p = 0), V_f)$.
+
+### Modelling {#sec-modelling}
+
+The nodes of the DAG were represented by the variables described in the Data section as follows.
+
+| Node | Variables in the model |
+|:--|:------------------|
+| $C_f, T_f$ | date of birth and policy period; time-varying intercept, birth-month effects, linear time trends and their interactions with industry, region, occupation, education and earnings; interactions of the policy periods with education and earnings; year-specific effects by industry and region, and the peers' mean quota use in the corresponding year–industry and year–region cells |
+| $T_p, T_f$ | age gap $\Delta = T_f - T_p$ |
+| $F_f$ | the focal father's education, age, earnings, occupation and region; the mother's education, age and earnings; whether the mother had higher earnings than the father. For experienced fathers, also own quota use and the policy period at the previous birth, and whether the previous and focal births fell in different policy periods |
+| $F_f, T_p$ | Whether the focal father already worked at the workplace at the peer birth (overlap) |
+| $F_p$ | the peer's education and peer's education relative to focal father's education; whether the peer birth was his first |
+| $W_f$ | sector, industry; rolling averages of number of employees and sex ratio before the focal birth, and workplace age |
+| $W_p$ | rolling averages of number of employees and sex ratio before the peer birth |
+| $W_h, W_p, W_f$ | Workplace-specific random intercept (time-invariant characteristics of the workplace) |
+| $Z_h$ | cumulative prior leave-taking and whether there were any earlier fathers, in the workplace context and in the other occupations of the same workplace |
+
+: Representation of the nodes of the causal graph in the statistical model. {#tbl-clusters}
+
+As the global context is common to all fathers at a given time, it is represented by functions of the date of birth, alone or interacted with father and workplace characteristics.
+
+As each node clusters several variables, not every variable within a node is necessary for identification. For example, including the mother's characteristics in $F_f$ is necessary only if the unobserved factors affecting both the workplace structure and which fathers work there ($W \leftrightarrow F$) are also associated with them. As this cannot be verified from the data, we represent each node broadly rather than aiming for a minimal adjustment set: omitting a necessary variable would leave a backdoor path open, whereas variables that are not needed for identification can still improve the precision of the estimates as predictors of leave uptake. Similarly, the variables from $W_p$ and $F_p$ are not required for identification, but adding them to $S_f$ leaves all backdoor paths blocked, so the extended set is also a valid adjustment set. They were included as they may carry further information about the workplace or modify the peer effect.
+
+We modelled $P(L_f \mid L_p, E_f, T_f, S_f)$ with a Bayesian multilevel logistic regression model. For focal birth $i$ in workplace $w_i$, born on day $t_i$ in year $y_i$, with peer leave $L_{p,i}$ and age gap $\Delta_i$, the log-odds of using the quota was
+$$
+\begin{aligned}
+\eta_i = \ & \alpha + u_{w_i} + \mu_{t_i} + 
+\nu^{\text{ind}}_{y_i, \text{ind}_i} + \nu^{\text{reg}}_{y_i, \text{reg}_i} +
+\boldsymbol{x}_i^\top \boldsymbol{\beta} \\
+& + L_{p,i}\, \kappa(\Delta_i) \left[\boldsymbol{z}_i^\top \boldsymbol{\gamma} +
+\left(\theta_{E_i} + \theta_{\text{emp}} \log \text{emp}_i + \theta_{\text{time}}\, \tilde t_i \right) \xi_{H_i}\right],
+\end{aligned}
+$$
+where where $\log \text{emp}_i$ is centred at 20 employees and $\tilde{t}_i$
+is calendar time in decades from the start of 2013. The terms in the first row describe the probability of using the quota when the peer did not, and the second row the peer effect on the log-odds scale.
+
+The workplace-specific random intercept $u_{w} \sim N(0, \sigma^2_u)$, $\sigma_u \sim N^+(0, 1)$, captures unobserved time-invariant characteristics of the workplace that affect the quota use of its employees.
+
+The time-varying intercept $\mu_t$ captures the variation in uptake over time common to all fathers. It consisted of a cubic B-spline with knots three months apart and birth-month effects, with the level and linear trend removed, as these are captured by the intercept $\alpha \sim N(0, 1)$ and the linear time trends in $\boldsymbol{x}_i$. The spline coefficients had second-order random walk prior with standard deviation $\sigma_\mu \sim N^+(0, 1)$ [@eilers1996; @lang2004], while the month effects had a standard normal prior with sum-to-zero constraint. 
+
+The year-specific effects by industry and region, $\nu^{\text{ind}} \sim N(0, \sigma_{\text{ind}}^2)$ and $\nu^{\text{reg}} \sim N(0, \sigma_{\text{reg}}^2)$ with $\sigma_{\text{ind}}, \sigma_{\text{reg}} \sim N^+(0, 0.5^2)$, capture deviations from the linear time trends of these groups, for example due to industry-specific economic conditions. Such conditions affect the quota use of both the peers and the focal fathers, and as the year-specific random effects are partially pooled, they may not fully absorb the resulting association. We therefore also included the peers' mean quota use in the corresponding year–industry and year–region cells as covariates, a correlated random effects approach [@mundlak1978; @wooldridge2010], so that the association between the peers' and the focal fathers' quota use across these cells is not attributed to the peer effect. The means excluded the focal father's own workplace to avoid adjusting for a post-treatment variable. 
+
+The covariates $\boldsymbol{x}_i$ included the variables of Table @tbl-clusters not represented by the other terms, together with interactions of the father's and mother's age and education, of cumulative prior leave-taking with education, calendar time and workplace size, and of education with workplace size and overlap. The term $\boldsymbol{z}_i^\top \boldsymbol{\gamma}$ included a constant and the modification of the peer effect by the peer's relative education, whether the peer birth was his first, overlap, whether there were earlier fathers in the workplace context, occupation, education, sector, sex ratio, number of employees, policy period and calendar time, and the interactions of education with calendar time, policy period, overlap and number of employees. For experienced fathers, the peer effect was also modified by own quota use at the previous birth. For computational efficiency, we centred the covariates $\boldsymbol{x}_i$ and
+$\boldsymbol{z}_i$ and used the QR decomposition of the resulting matrices, with standard normal priors on the corresponding scaled regression coefficients and on the intercept of this centred parametrization.
+
+The second term inside the brackets is a monotonic effect [@burkner2020] of cumulative prior leave-taking $H_i \in \{0, 1, \ldots, 4, 5+\}$ in the workplace context. Here $\xi_{H_i}$ gives its shape, with $\xi_0 = 0$, $\xi_{5+} = 1$ and a uniform Dirichlet prior on the increments between consecutive categories, and $\theta_{E_i} + \theta_{\text{emp}} \log \text{emp}_i + \theta_{\text{time}}\, t_i$ its magnitude, which can depend on the focal father's education, the size of the workplace and calendar time, with $\theta_{E}, \theta_{\text{emp}}, \theta_{\text{time}} \sim N(0, 1)$.
+
+The multiplier $\kappa(\Delta)$ describes how the peer effect changes with the age gap, capped at 120 months (1.4% of cases had age gap over 120 months). Its logarithm was modelled as a linear trend with a non-positive slope $b_\kappa$, $-b_\kappa \sim N^+(0, 2^2)$, plus a spline defined as for $\mu_t$ but without month effects, and with $\sigma_\kappa \sim N^+(0, 0.5^2)$. As the scale of $\kappa$ is not identified separately from the term in the brackets, $\log\kappa$ was centred over the focal births.
+
+The models were estimated with the `rstan` R package [@rstan], an R interface to the probabilistic programming language Stan [@Stan]; the exact model specifications are given in the replication codes. The peer effects were computed from the posterior draws as described in the identification section, for each causal query of interest, such as conditional on a given education level, year or policy period. We report posterior means with 95% posterior intervals.
+
+## Additional results
+
+### Descriptive statistics
+
+Table @tbl-desc-wp shows the distribution of workplaces by the number of employees, based on the number of workplaces or the number of all employed fathers. About a third of fathers work in large workplaces that were excluded from the analyses, and the rest have 11–24 percent in each category (most typically 1–10 employees).
+
+|                | 1–10 | 11–25 | 26–50 | 51–100 | 100+ |
+|:---------------|-----:|------:|------:|-------:|-----:|
+| *Workplaces&nbsp;(%)* |  |  |  |  |  |
+| &nbsp;&nbsp;2005–2006 | 43 | 23 | 14 | 9 | 9 |
+| &nbsp;&nbsp;2007–2009 | 52 | 23 | 12 | 7 | 6 |
+| &nbsp;&nbsp;2010–2012 | 53 | 23 | 12 | 7 | 5 |
+| &nbsp;&nbsp;2013–2021 | 56 | 22 | 11 | 6 | 4 |
+| *Fathers&nbsp;(%)* |  |  |  |  |  |
+| &nbsp;&nbsp;2005–2006 | 23 | 15 | 12 | 11 | 39 |
+| &nbsp;&nbsp;2007–2009 | 23 | 16 | 13 | 11 | 37 |
+| &nbsp;&nbsp;2010–2012 | 24 | 16 | 13 | 12 | 35 |
+| &nbsp;&nbsp;2013–2021 | 23 | 17 | 14 | 13 | 32 |
+
+: Proportions of workplaces and employed fathers by the total number of employees in the workplace in the full data. {#tbl-desc-wp}
+
+Table @tbl-desc-all-fathers shows how our analytic sample differs from all fathers and all employed fathers in terms of leave usage. As expected, the proportions of fathers taking any parental leave (including paternity leave) and the father's quota are both higher in the analytical sample than in the full population, because non-employed fathers generally take less leave. In terms of quota use, focal fathers had slightly lower uptake in comparison to all employed fathers, while somewhat higher share of first-time fathers used quota than fathers with previous children. Average leave durations are comparable across the groups. Figure @fig-desc-leave-colors-fb shows the uptake of paid parenting leave and father's quota by education for employed first-time fathers. Figure @fig-quota-props shows how the average quota usage changed in workplaces over time for all employed fathers and the first-time focal fathers of the analytic sample.
+
+|   | All | Employed | All focal | First-time focal | Experienced focal |
+|:-----------|-----------:|-----------:|-----------:|-----------:|-----------:|
+| *Any&nbsp;leave&nbsp;uptake&nbsp;(%)* |  |  |  |  |  |
+| &nbsp;&nbsp;Pre-2010 | 75 | 82 | 85 | 86 | 83 |
+| &nbsp;&nbsp;Pre-2013 | 76 | 84 | 87 | 88 | 85 |
+| &nbsp;&nbsp;Post-2013 | 78 | 86 | 89 | 91 | 88 |
+| *Quota&nbsp;uptake&nbsp;(%)* |  |  |  |  |  |
+| &nbsp;&nbsp;Pre-2010 | 21 | 24 | 21 | 25 | 18 |
+| &nbsp;&nbsp;Pre-2013 | 32 | 36 | 34 | 39 | 31 |
+| &nbsp;&nbsp;Post-2013 | 47 | 53 | 53 | 58 | 49 |
+| *Duration,&nbsp;leave&nbsp;users&nbsp;(days)* |  |  |  |  |  |
+| &nbsp;&nbsp;Pre-2010 | 18 | 18 | 18 | 18 | 18 |
+| &nbsp;&nbsp;Pre-2013 | 18 | 18 | 18 | 18 | 18 |
+| &nbsp;&nbsp;Post-2013 | 38 | 40 | 36 | 41 | 31 |
+| *Duration,&nbsp;quota&nbsp;users&nbsp;(days)* |  |  |  |  |  |
+| &nbsp;&nbsp;Pre-2010 | 42 | 42 | 42 | 42 | 42 |
+| &nbsp;&nbsp;Pre-2013 | 54 | 54 | 54 | 54 | 54 |
+| &nbsp;&nbsp;Post-2013 | 54 | 54 | 53 | 53 | 53 |
+
+: Descriptive information about parental leave uptake for children born in Finland from January 2006 to December 2021 for all fathers, employed fathers, and focal fathers in the analytic sample (distinguishing between all, first-time, and experienced focal fathers). Durations are median number of days for all leave users and quota users. Note that before 2010 reform, the maximum quota length was 42 days. {#tbl-desc-all-fathers}
+
+
+![Uptake of any paid parenting leave (paternity leave, shareable parental leave, father's quota of parental leave) and father's quota of parental leave for employed first-time fathers by child's monthly birth cohort and father's education level. Vertical dashed lines indicate policy reforms.](../figures/desc_leave_colors_fb.png){#fig-desc-leave-colors-fb width="100%"}
+
+![Annual proportion of workplaces in the data of all employed fathers and first-time focal fathers, categorized by the percentage of fathers using the quota. Each category includes the right value but excludes the left, except for the 0-0.25 category, which also includes 0. Lighter colors signify a higher proportion of fathers in the workplace who used the quota. Inclusion in this figure required a minimum of 2 fathers per workplace per year.](../figures/quota_props.png){#fig-quota-props width="100%"}
+
+Table @tbl-sample-pop-comparison shows how the analytical sample differs from all employed first-time fathers. While age at birth and income measures are fairly comparable, there is a lower representation in each policy period of tertiary-educated focal first-time fathers than there is for all employed first-time fathers. This is due primarily to the size limit for workplaces and workplace contexts, with large, predominantly tertiary-educated settings such as higher education institutions excluded from the analytical sample.
+
+|   | Age | Earnings, `#linebreak();`{=typst}mean | Earnings, `#linebreak();`{=typst}median | Father's&nbsp;tertiary `#linebreak();`{=typst}education&nbsp;(%) | Mother's&nbsp;tertiary `#linebreak();`{=typst}education&nbsp;(%) |
+|:-----------------|-------:|-----------:|-----------:|---------------:|---------------:|
+| *Employed&nbsp;fathers* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | 30.6 | 29693 | 28793 | 36 | 49 |
+| &nbsp;&nbsp;2010–2012 | 30.8 | 31100 | 30612 | 36 | 49 |
+| &nbsp;&nbsp;2013–2021 | 31.5 | 35880 | 34880 | 39 | 51 |
+| *Focal&nbsp;fathers* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | 29.9 | 30763 | 29311 | 30 | 45 |
+| &nbsp;&nbsp;2010–2012 | 30.1 | 31856 | 30902 | 30 | 44 |
+| &nbsp;&nbsp;2013–2021 | 30.8 | 36665 | 35303 | 32 | 46 |
+
+: Descriptive information on general characteristics of all employed first-time fathers and focal first-time fathers of the analytical sample, by policy period. {#tbl-sample-pop-comparison}
+
+
+The majority of first-time focal fathers did not have their immediate peer taking father's quota (63%, Table @tbl-desc-vars), and a lower percentage of these fathers took quota compared to those whose peer did take some or all of the quota (Table @tbl-desc-fb-focals). Higher educated fathers were more likely to use quota, both before and after the 2013 reform.
+
+|   | Peer’s quota use | Basic | Upper secondary | Lower tertiary | Higher tertiary |
+|:----------|:----------|----------:|----------:|----------:|----------:|
+| *Quota&nbsp;use,&nbsp;all&nbsp;(%)* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | Quota | 23 | 30 | 45 | 59 |
+|  | No quota | 12 | 19 | 34 | 42 |
+| &nbsp;&nbsp;2010–2012 | Quota | 33 | 43 | 64 | 72 |
+|  | No quota | 18 | 28 | 50 | 60 |
+| &nbsp;&nbsp;2013–2021 | Quota | 48 | 61 | 72 | 79 |
+|  | No quota | 35 | 48 | 63 | 70 |
+| *Duration,&nbsp;all&nbsp;(days)* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | Quota | 18 | 18 | 18 | 38 |
+|  | No quota | 18 | 18 | 18 | 18 |
+| &nbsp;&nbsp;2010–2012 | Quota | 18 | 18 | 43 | 52 |
+|  | No quota | 18 | 18 | 18 | 41 |
+| &nbsp;&nbsp;2013–2021 | Quota | 18 | 40 | 49 | 53 |
+|  | No quota | 18 | 18 | 40 | 49 |
+| *Duration,&nbsp;leave&nbsp;users&nbsp;(days)* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | Quota | 18 | 18 | 18 | 40 |
+|  | No quota | 18 | 18 | 18 | 18 |
+| &nbsp;&nbsp;2010–2012 | Quota | 18 | 18 | 47 | 53 |
+|  | No quota | 18 | 18 | 36 | 43 |
+| &nbsp;&nbsp;2013–2021 | Quota | 33 | 42 | 51 | 53 |
+|  | No quota | 18 | 29 | 42 | 52 |
+| *Duration,&nbsp;quota&nbsp;users&nbsp;(days)* |  |  |  |  |  |
+| &nbsp;&nbsp;2007–2009 | Quota | 42 | 42 | 42 | 42 |
+|  | No quota | 42 | 42 | 42 | 42 |
+| &nbsp;&nbsp;2010–2012 | Quota | 54 | 54 | 54 | 54 |
+|  | No quota | 54 | 54 | 53 | 54 |
+| &nbsp;&nbsp;2013–2021 | Quota | 53 | 53 | 54 | 54 |
+|  | No quota | 53 | 53 | 53 | 54 |
+
+: Proportions of focal fathers in the analytic sample of first-time fathers from February 2007 to December 2021 taking quota and leave durations (in total) by policy period, peer leave status and focal father’s education level (columns). Leave durations are median number of leave days for all fathers, those taking any leave (minimum 1 day of leave), and those taking at least some of the quota (minimum 19 days of leave). {#tbl-desc-fb-focals}
+
+Table @tbl-desc-vars shows descriptive statistics of the variables used in the model for the first-time fathers of the analytic sample, and Table @tbl-desc-ind-reg the distributions of industry and region.
+
+```{=typst}
+#pagebreak(weak: true)
+#set table(inset: (x: 4pt, y: 2pt))
+```
+
+| Variable | Value | Variable | Value |
+|:-----------|:------|:-----------|:------|
+| Father used the quota | 41,544 (48%) | Peer's education |  |
+| Peer used the quota | 31,766 (37%) | &nbsp;&nbsp;&nbsp;Basic | 11,663 (13%) |
+| Policy period |  | &nbsp;&nbsp;&nbsp;Upper secondary | 47,788 (55%) |
+| &nbsp;&nbsp;&nbsp;2007–2009 | 15,166 (17%) | &nbsp;&nbsp;&nbsp;Lower tertiary | 17,023 (20%) |
+| &nbsp;&nbsp;&nbsp;2010–2012 | 18,511 (21%) | &nbsp;&nbsp;&nbsp;Higher tertiary (or more) | 10,351 (12%) |
+| &nbsp;&nbsp;&nbsp;2013–2021 | 53,148 (61%) | Peer's relative education |  |
+| Education |  | &nbsp;&nbsp;&nbsp;Lower | 17,381 (20%) |
+| &nbsp;&nbsp;&nbsp;Basic | 10,244 (12%) | &nbsp;&nbsp;&nbsp;Same | 53,349 (61%) |
+| &nbsp;&nbsp;&nbsp;Upper secondary | 49,266 (57%) | &nbsp;&nbsp;&nbsp;Higher | 16,095 (19%) |
+| &nbsp;&nbsp;&nbsp;Lower tertiary | 16,871 (19%) | Peer's first child | 36,481 (42%) |
+| &nbsp;&nbsp;&nbsp;Higher tertiary (or more) | 10,444 (12%) | Overlap | 58,471 (67%) |
+| Age (years) | 30.6 (5.4) | Age gap (months) | 22.2 (27.1) |
+| Father had no earnings | 1,227 (1.4%) | Sector |  |
+| Occupation |  | &nbsp;&nbsp;&nbsp;Private | 78,484 (90%) |
+| &nbsp;&nbsp;&nbsp;Managers | 1,759 (2.0%) | &nbsp;&nbsp;&nbsp;Public | 8,341 (9.6%) |
+| &nbsp;&nbsp;&nbsp;Professionals | 17,304 (20%) | Log employees, focal birth | 3.13 (0.97) |
+| &nbsp;&nbsp;&nbsp;Technicians | 12,167 (14%) | Log employees, peer birth | 3.06 (1.05) |
+| &nbsp;&nbsp;&nbsp;Clerical support | 1,694 (2.0%) | Share of men, focal birth | 0.79 (0.23) |
+| &nbsp;&nbsp;&nbsp;Service and sales | 10,004 (12%) | Share of men, peer birth | 0.79 (0.23) |
+| &nbsp;&nbsp;&nbsp;Skilled agricultural | 429 (0.5%) | Workplace age (years) |  |
+| &nbsp;&nbsp;&nbsp;Craft and trades | 25,102 (29%) | &nbsp;&nbsp;&nbsp;0 | 976 (1.1%) |
+| &nbsp;&nbsp;&nbsp;Machine operators | 14,351 (17%) | &nbsp;&nbsp;&nbsp;1 | 2,260 (2.6%) |
+| &nbsp;&nbsp;&nbsp;Elementary | 4,015 (4.6%) | &nbsp;&nbsp;&nbsp;2 | 3,043 (3.5%) |
+| Mother's education |  | &nbsp;&nbsp;&nbsp;3+ | 80,546 (93%) |
+| &nbsp;&nbsp;&nbsp;Basic | 8,627 (9.9%) | No earlier fathers | 27,955 (32%) |
+| &nbsp;&nbsp;&nbsp;Upper secondary | 38,494 (44%) | Cumulative prior leave-taking |  |
+| &nbsp;&nbsp;&nbsp;Lower tertiary | 25,061 (29%) | &nbsp;&nbsp;&nbsp;0 | 53,000 (61%) |
+| &nbsp;&nbsp;&nbsp;Higher tertiary (or more) | 14,643 (17%) | &nbsp;&nbsp;&nbsp;1 | 14,833 (17%) |
+| Mother's age (years) | 28.8 (5.0) | &nbsp;&nbsp;&nbsp;2 | 6,920 (8.0%) |
+| Mother had no earnings | 7,023 (8.1%) | &nbsp;&nbsp;&nbsp;3 | 3,911 (4.5%) |
+| Mother earned more | 22,658 (26%) | &nbsp;&nbsp;&nbsp;4 | 2,318 (2.7%) |
+| Peer quota use, year–industry | 0.37 (0.15) | &nbsp;&nbsp;&nbsp;5+ | 5,843 (6.7%) |
+| Peer quota use, year–region | 0.37 (0.13) | No earlier fathers, other occ. | 34,892 (40%) |
+|  |  | Prior leave-taking, other occ. |  |
+|  |  | &nbsp;&nbsp;&nbsp;0 | 59,043 (68%) |
+|  |  | &nbsp;&nbsp;&nbsp;1 | 13,108 (15%) |
+|  |  | &nbsp;&nbsp;&nbsp;2 | 5,643 (6.5%) |
+|  |  | &nbsp;&nbsp;&nbsp;3 | 3,065 (3.5%) |
+|  |  | &nbsp;&nbsp;&nbsp;4 | 1,706 (2.0%) |
+|  |  | &nbsp;&nbsp;&nbsp;5+ | 4,260 (4.9%) |
+
+: Descriptive statistics of the variables used in the model, first-time fathers (n = 86,825). Value: number of observations and percentage for categorical variables, mean and standard deviation for continuous variables. Earnings deciles are not shown, and industry and region are shown in Table @tbl-desc-ind-reg. Overlap: the focal father worked in the workplace at the peer birth. Mother earned more: the mother had higher earnings than the father. Other occ.: other occupations of the same workplace. Peer quota use: share of peers who used the quota among focal births in the same year and industry or region, excluding the father's own workplace. {#tbl-desc-vars}
+
+| Industry | n (%) | Region of residence | n (%) |
+|:-----------|:------|:-----------|:------|
+| A Agriculture | 1,447 (1.7%) | Uusimaa | 25,851 (30%) |
+| B Mining | 421 (0.5%) | Southwest Finland | 7,648 (8.8%) |
+| C Manufacturing | 16,428 (19%) | Satakunta | 3,272 (3.8%) |
+| D Energy | 643 (0.7%) | Kanta-Häme | 2,475 (2.9%) |
+| E Water and waste | 880 (1.0%) | Pirkanmaa | 8,443 (9.7%) |
+| F Construction | 15,974 (18%) | Päijät-Häme | 3,027 (3.5%) |
+| G Trade | 12,946 (15%) | Kymenlaakso | 2,283 (2.6%) |
+| H Transport | 8,257 (9.5%) | South Karelia | 1,838 (2.1%) |
+| I Accommodation and food | 2,047 (2.4%) | South Savo | 1,737 (2.0%) |
+| J Information and communication | 6,475 (7.5%) | North Savo | 3,899 (4.5%) |
+| K Finance | 1,150 (1.3%) | North Karelia | 2,342 (2.7%) |
+| L Real estate | 441 (0.5%) | Central Finland | 4,427 (5.1%) |
+| M Professional and scientific | 6,703 (7.7%) | South Ostrobothnia | 3,280 (3.8%) |
+| N Administrative services | 4,782 (5.5%) | Ostrobothnia | 3,276 (3.8%) |
+| O Public administration | 1,877 (2.2%) | Central Ostrobothnia | 1,414 (1.6%) |
+| P Education | 2,605 (3.0%) | North Ostrobothnia | 8,231 (9.5%) |
+| Q Health and social work | 1,903 (2.2%) | Kainuu | 996 (1.1%) |
+| R Arts and recreation | 1,002 (1.2%) | Lapland | 2,386 (2.7%) |
+| S Other services | 844 (1.0%) |  |  |
+
+: Industry of the workplace and region of residence of the father, first-time fathers (n = 86,825): number of observations and percentage. {#tbl-desc-ind-reg}
+
+```{=typst}
+#set table(inset: (x: 4pt, y: 3pt))
+```
+
+
+Table @tbl-desc-past shows cumulative prior leave-taking in the workplace context by the focal father's education and policy period among first-time focal fathers. Prior leave-taking accumulated faster in the workplace contexts of tertiary-educated fathers.
+
+| Education       | Period    | Births | Mean | None (%) | One (%) | 5+ (%) |
+|-----------------|-----------|-------:|-----:|---------:|--------:|-------:|
+| Basic           | 2007–2009 |  2,147 |  0.2 |     87.5 |     9.0 |    0.1 |
+|                 | 2010–2012 |  2,405 |  0.4 |     77.7 |    13.0 |    1.7 |
+|                 | 2013–2021 |  5,692 |  1.0 |     61.6 |    18.1 |    5.6 |
+| Upper secondary | 2007–2009 |  8,508 |  0.3 |     83.4 |    11.5 |    0.4 |
+|                 | 2010–2012 | 10,467 |  0.6 |     70.4 |    16.9 |    2.1 |
+|                 | 2013–2021 | 30,291 |  1.4 |     53.6 |    18.1 |    9.3 |
+| Lower tertiary  | 2007–2009 |  2,897 |  0.4 |     77.5 |    14.2 |    1.5 |
+|                 | 2010–2012 |  3,523 |  0.8 |     65.5 |    17.7 |    3.7 |
+|                 | 2013–2021 | 10,451 |  1.7 |     49.7 |    18.9 |   11.1 |
+| Higher tertiary | 2007–2009 |  1,614 |  0.6 |     70.8 |    16.4 |    2.7 |
+|                 | 2010–2012 |  2,116 |  1.0 |     59.1 |    19.9 |    6.4 |
+|                 | 2013–2021 |  6,714 |  2.1 |     43.4 |    20.7 |   13.4 |
+
+: Cumulative prior leave-taking in the workplace context by the focal father's education and policy period, first-time fathers: mean and the shares of births with none, one, and five or more prior quota users. {#tbl-desc-past}
+
+### Overall peer effect
+
+Table @tbl-h1 shows the probability of using the quota under both interventions, the peer effect, and the relative increase in uptake, averaged over all focal fathers.
+
+```{r}
+#| label: tbl-h1
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase, first-time fathers. Posterior means and 95% posterior intervals."
+tab(group_table(main$all))
+```
+
+
+### Peer effect by prior leave-taking
+
+Table @tbl-past shows the peer effect by cumulative prior leave-taking in the peer's workplace context, with births without any earlier fathers in the workplace context shown separately. Table @tbl-history-contrasts compares workplace contexts without earlier fathers to those with earlier fathers but no prior leave-taking, and Table @tbl-past-contrasts compares consecutive levels of prior leave-taking.
+
+```{r}
+#| label: tbl-past
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by the number of prior quota users in the workplace context. No earlier fathers: the peer was the first father in the workplace context since April 2005; 0: there were earlier fathers, but none of them used the quota."
+tab(group_table(main$past_leaves_history), nowrap = "Prior quota users")
+```
+
+```{r}
+#| label: tbl-history-contrasts
+#| tbl-cap: "Difference in the peer effect between workplace contexts without earlier fathers and with earlier fathers but no prior leave-taking."
+tab(comparison_table(main$history_past_leaves, group_labels = history_labels) |> select(-`Prior leave-taking`) |> mutate(Comparison = "No earlier vs earlier fathers"))
+```
+
+```{r}
+#| label: tbl-past-contrasts
+#| tbl-cap: "Differences in the peer effect between consecutive levels of prior leave-taking in the workplace context, and between no and five or more prior quota users. 0: no prior quota users, including contexts without earlier fathers."
+keep_past <- c("0 vs 1", "1 vs 2", "2 vs 3", "3 vs 4", "4 vs 5+", "0 vs 5+")
+tab(comparison_table(main$past_leaves, "ace_diff") |>
+  filter(Comparison %in% keep_past) |>
+  arrange(match(Comparison, keep_past)))
+```
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+### Peer effect over time
+
+Table @tbl-year shows the peer effect by birth year. Table @tbl-period shows the peer effect by policy period and Table @tbl-period-contrasts the differences between the periods. Table @tbl-period-past shows the peer effect by policy period and cumulative prior leave-taking, and Table @tbl-period-past-contrasts the differences between the periods among births with the same number of prior quota users.
+
+```{r}
+#| label: tbl-year
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by birth year."
+tab(group_table(main$year))
+```
+
+```{r}
+#| label: tbl-period
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by policy period."
+tab(group_table(main$reform))
+```
+
+```{r}
+#| label: tbl-period-contrasts
+#| tbl-cap: "Differences in the peer effect (pp) and in the relative increase (pp) between policy periods, with the posterior probability that the difference is positive."
+tab(comparison_table(main$reform, group_labels = period_labels))
+```
+
+```{r}
+#| label: tbl-period-past
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by policy period and cumulative prior leave-taking."
+tab(group_table(main$reform_past_leaves) |> rename(`Prior quota users` = `Prior leave-taking`), nowrap = "Prior quota users")
+```
+
+```{r}
+#| label: tbl-period-past-contrasts
+#| tbl-cap: "Differences in the peer effect between policy periods by cumulative prior leave-taking, with the posterior probability that the difference is positive."
+tab(comparison_table(main$reform_past_leaves, "ace_diff", period_labels) |> rename(`Prior quota users` = `Prior leave-taking`))
+```
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+### Peer effect by education
+
+Tables @tbl-edu and @tbl-edu-contrasts show the peer effect by education and its differences between education levels. Education levels are abbreviated as B (basic), US (upper secondary), LT (lower tertiary) and HT (higher tertiary). Figure @fig-uptake shows the probability of using the quota by peer leave over time by education, Table @tbl-edu-year the same by birth year, and Figure @fig-edu-period and Table @tbl-edu-period by policy period. Figure @fig-edu-period-contrasts and Table @tbl-edu-period-contrasts show the differences in the peer effect between education levels by policy period. Figure @fig-past-edu-period and Table @tbl-past-edu show the peer effect by cumulative prior leave-taking and education, and Table @tbl-edu-period-past the changes in the peer effect between the policy periods among births with no or one prior quota user. Table @tbl-trends shows the slopes of the linear trends of the peer effect over birth time, overall and by education, computed for each posterior draw by least squares over the birth-specific effects.
+
+```{r}
+#| label: tbl-edu
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by education."
+tab(group_table(main$education))
+```
+
+```{r}
+#| label: tbl-edu-contrasts
+#| tbl-cap: "Differences in the peer effect between education levels."
+tab(comparison_table(main$education))
+```
+
+::: center
+![$P(L_f = 1 \mid \textrm{do}(L_p))$ by education over time. Posterior means and 95% posterior intervals.](../figures/supp_uptake_by_time_and_education.png){#fig-uptake width="100%"}
+:::
+
+```{r}
+#| label: tbl-edu-year
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by education and birth year."
+tab(group_table(main$education_year))
+```
+
+```{r}
+#| label: tbl-trends
+#| tbl-cap: "Slope of the linear trend of the peer effect over birth time (pp per year), with the posterior probability that the slope is negative."
+tab(trends_table("../result_files/trends_wp_occ_fb.rds"))
+```
+
+::: center
+![$P(L_f = 1 \mid \textrm{do}(\text{no quota}))$, the peer effect and the relative peer effect by education and policy period. Posterior means and 95% posterior intervals.](../figures/supp_peer_effect_by_education_and_reform.png){#fig-edu-period width="100%"}
+:::
+
+```{r}
+#| label: tbl-edu-period
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by education and policy period."
+tab(group_table(main$education_reform))
+```
+
+::: center
+![Differences in the peer effect between education levels by policy period, with the posterior probability that the difference is positive. Posterior means and 95% posterior intervals.](../figures/supp_peer_effect_by_reform_and_education.png){#fig-edu-period-contrasts width="100%"}
+:::
+
+```{r}
+#| label: tbl-edu-period-contrasts
+#| tbl-cap: "Differences in the peer effect between education levels by policy period."
+tab(comparison_table(main$education_reform))
+```
+
+::: center
+![Peer effect by cumulative prior leave-taking, education and policy period.](../figures/supp_peer_effect_by_past_leaves_education_and_period.png){#fig-past-edu-period width="100%"}
+:::
+
+```{r}
+#| label: tbl-past-edu
+#| tbl-cap: "Differences in the peer effect between levels of prior leave-taking and no prior leave-taking by education."
+tab(comparison_table(main$past_leaves_education, "ace_diff"))
+```
+
+```{r}
+#| label: tbl-edu-period-past
+#| tbl-cap: "Changes in the peer effect between policy periods by education, among births with no earlier fathers or with no or one prior quota user in the workplace context (see Table @tbl-past)."
+tab(comparison_table(main$reform_past_leaves_history_education, "ace_diff", period_labels) |> filter(`Prior leave-taking` %in% c("0", "1")))
+```
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+### Other effect modifiers
+
+Table @tbl-modifiers shows the peer effect by workplace size, sector, whether the focal father worked at the workplace at the peer's birth, the peer's education relative to the focal father, and whether the peer birth was the peer's first, and Figure @fig-size-overlap the peer effect by workplace size and whether the focal father worked at the workplace at the peer's birth. Table @tbl-h1-gap and Figure @fig-timegap show the peer effect by the age gap. Tables @tbl-occupation and @tbl-industry show the peer effect by occupation and industry.
+
+```{r}
+#| label: tbl-modifiers
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by other effect modifiers."
+tab(modifiers_table(main) |>
+  mutate(Modifier = sub("Peer's education relative to focal father", "Peer's education", Modifier, fixed = TRUE)), nowrap = "Modifier")
+```
+
+::: center
+![Peer effect by workplace size and whether the focal father worked at the workplace at the peer's birth (overlap). Posterior means and 95% posterior intervals.](../figures/supp_peer_effect_by_size_and_overlap.png){#fig-size-overlap width="100%"}
+:::
+
+```{r}
+#| label: tbl-h1-gap
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by the age gap (months)."
+tab(group_table(main$timegap3))
+```
+
+::: center
+![Peer effect by the age gap. Posterior means and 95% posterior intervals.](../figures/supp_peer_effect_by_timegap.png){#fig-timegap width="100%"}
+:::
+
+Figure @fig-past-size shows the peer effect by cumulative prior leave-taking separately by workplace size. Table @tbl-size-gaps gives the change in the peer effect from no prior quota users to five or more by workplace size, and Table @tbl-did-size compares these changes between the workplace sizes.
+
+::: center
+![Peer effect by cumulative prior leave-taking and workplace size (number of employees). Posterior means and 95% posterior intervals.](../figures/supp_peer_effect_by_past_leaves_and_size.png){#fig-past-size width="100%"}
+:::
+
+```{r}
+#| label: tbl-size-gaps
+#| tbl-cap: "Change in the peer effect from no prior quota users to five or more (pp) by workplace size (number of employees)."
+tab(gap_table(main$did_past_leaves_size) |> rename(Employees = group, "Change (pp)" = estimate))
+```
+
+```{r}
+#| label: tbl-did-size
+#| tbl-cap: "Differences between workplace sizes in the change of the peer effect from no prior quota users to five or more (difference in differences, pp), with the posterior probability that the difference is positive."
+tab(did_table(main$did_past_leaves_size))
+```
+
+```{r}
+#| label: tbl-occupation
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by occupation."
+tab(group_table(main$occupation), nowrap = "Occupation")
+```
+
+```{r}
+#| label: tbl-industry
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by industry, coded by the sections of the Standard Industrial Classification TOL 2008 of Statistics Finland (https://stat.fi/en/luokitukset/toimiala/toimiala_1_20080101); Table @tbl-desc-ind-reg gives the section names."
+tab(group_table(main$industry) |> mutate(Industry = substr(Industry, 1, 1)))
+```
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+### Experienced fathers
+
+We estimated the same model for experienced fathers, adding the father's own quota use and the policy period at the previous birth, and whether the policy period changed between the births, as covariates, and the father's own quota use at the previous birth as an effect modifier. Table @tbl-exp-fb compares the peer effects of first-time and experienced fathers, Figures @fig-exp-edu and @fig-exp-past by education over time and by cumulative prior leave-taking, and Figure @fig-exp-own and Table @tbl-exp-own by the father's own quota use and the policy period at the previous birth. As quota use is observed only from May 2005, previous births before 2007 are not shown by period.
+
+```{r}
+#| label: tbl-exp-fb
+#| tbl-cap: "Peer effect overall and by education, first-time and experienced fathers."
+tab(ace_table_by_model_education(list("First-time fathers" = main, "Experienced fathers" = experienced)))
+```
+
+::: center
+![Peer effect by education over time, first-time and experienced fathers. Posterior means and 95% posterior intervals.](../figures/supp_exp_peer_effect_by_education_and_time.png){#fig-exp-edu width="100%"}
+:::
+
+::: center
+![Peer effect by cumulative prior leave-taking, first-time and experienced fathers. Posterior means and 95% posterior intervals.](../figures/supp_exp_peer_effect_by_past_leaves.png){#fig-exp-past width="100%"}
+:::
+
+```{r}
+#| label: tbl-exp-own
+#| tbl-cap: "Peer effect by the father's own quota use and the policy period at the previous birth, and the difference between fathers who did not and did use the quota, experienced fathers."
+tab(own_prev_table(experienced))
+```
+
+::: center
+![Peer effect by the father's own quota use and the policy period at the previous birth, experienced fathers. Posterior means and 95% posterior intervals.](../figures/supp_exp_peer_effect_by_own_previous.png){#fig-exp-own width="100%"}
+:::
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+### Sensitivity analyses
+
+#### Whole workplace as the workplace context
+
+To assess the sensitivity of the peer effect estimates to the definition of peers in workplace, we reconstructed the analysis data for first-time fathers with the workplace context defined as the whole workplace rather than occupation groups within workplace. This resulted in data with 112,909 focal births in 43,738 workplaces, compared to 86,825 births in 34,681 in the main analysis. Reflecting this alternative definition of workplace context, the separate predictor terms relating to the cumulative prior leave-taking in occupations other than focal's were omitted from the model, and binary variable indicating whether the peer and focal shared the same broad occupation was added as an adjustment variable and effect modifier (i.e., main effect and interaction with the peer leave). On average, 54% of the peers shared the same broad occupation as the focal father (2% of the peers had unknown occupation code, while focals with such code were excluded from the analysis).
+
+Table @tbl-wp and Figure @fig-wp-time compare the peer effects to the main results overall, by education, by education over time and Table @tbl-wp-occ shows them by whether the peer had the same broad occupation as the focal father. Average peer effect and effects by education were largely similar, given their uncertainty, although the whole-workplace definition covers a different set of births, including those without an earlier father in the same occupation. When the workplace context is defined as the whole workplace, decay in peer effects by cumulative prior leave-taking is less pronounced than in the main analysis (Figure @fig-wp-past). This could be due to the fact that the peer effect in this alternative model is estimated to be stronger when the peer and focal father share the same occupation (Table @tbl-wp-occ), which suggests that earlier quota users in the same occupation are also more relevant to the focal father than those in other occupations. This is in line with the main analysis, where cumulative prior leave-taking  in the focal father's own occupation was more strongly associated with his quota use than the prior leave taking in other occupations of the workplace (coefficients 0.96 [0.55, 1.37] vs 0.17 [0.08, 0.26] on the log-odds scale when comparing five or more prior quota users vs none). With the workplace context defined as the whole workplace, cumulative prior leave taking counts fathers in all occupations, so the same number of earlier quota users reflects less exposure to the leave culture of the focal father's own occupational group, making the peer's example retain more of its influence.
+
+```{r}
+#| label: tbl-wp
+#| tbl-cap: "Average peer effect and peer effect by education under two definitions of workplace context."
+tab(ace_table_by_model_education(list("Workplace x occupation" = main, "Workplace" = wp)))
+```
+
+```{r}
+#| label: tbl-wp-occ
+#| tbl-cap: "$P(L_f = 1 \\mid \\textrm{do}(L_p))$, the peer effect and the relative increase by whether the peer had the same occupation as the focal father, with the workplace context defined as the whole workplace."
+tab(group_table(wp$peer_rel_occupation), nowrap = "Peer's occupation")
+```
+
+::: center
+![Peer effect by education over time with the workplace context defined as workplace and occupation (main analysis) or as the whole workplace. Posterior means and 95% posterior intervals.](../figures/supp_wp_peer_effect_by_education_and_time.png){#fig-wp-time width="100%"}
+:::
+
+::: center
+![Peer effect by cumulative prior leave-taking with the workplace context defined as workplace and occupation (main analysis) or as the whole workplace. Posterior means and 95% posterior intervals.](../figures/supp_wp_peer_effect_by_past_leaves.png){#fig-wp-past width="100%"}
+:::
+
+#### Excluding small age gaps
+
+To assess possible reciprocal influences between peers whose children were born close to each other, we estimated the peer effect using only focal fathers with an age gap over eight months. This led to reduction of sample size to 53,425 fathers in 36,259 groups within 29,822 workplaces (62% of fathers and 86% of workplaces of the main analysis data).
+
+Table @tbl-gap8 compares the peer effects from this analysis to those from the main analysis, both averaged over all focal fathers and over the same focal fathers as the re-estimated model, so that the latter comparison is not affected by the different composition of the births. Figure @fig-gap8 shows the same comparisons over time, and Figure @fig-gap8-past by cumulative prior leave-taking. With the exception of lowest-educated fathers, the differences in estimates are negligible.
+
+```{r}
+#| label: tbl-gap8
+#| tbl-cap: "Peer effect overall and by education from the main analysis, averaged over all focal fathers and over the focal fathers with an age gap over eight months, and from the model re-estimated using only the latter births."
+tab(ace_table_by_model_education(list("Main analysis, all births" = main, "Main analysis, age gap over 8 months" = main_gap8, "Re-estimated, age gap over 8 months" = gap8)))
+```
+
+::: center
+![Peer effect by education over time from the main analysis, averaged over all focal fathers and over the subset of focal fathers with an age gap over eight months, and from the model re-estimated using only this subset. Posterior means and 95% posterior intervals.](../figures/supp_gap8_peer_effect_by_education_and_time.png){#fig-gap8 width="100%"}
+:::
+
+
+::: center
+![Peer effect by cumulative prior leave-taking from the main analysis, averaged over all focal fathers and over the subset of focal fathers with an age gap over eight months, and from the model re-estimated using only this subset. Posterior means and 95% posterior intervals.](../figures/supp_gap8_peer_effect_by_past_leaves.png){#fig-gap8-past width="100%"}
+:::
+
+#### Births from 2010 onwards
+
+As described in the Data section, the history of the workplace contexts is incomplete in the early years of the data, as births and quota use before April 2005 are not observed. To assess whether this affects our results, in particular whether the decline of the peer effect with cumulative prior leave-taking or the difference between contexts with and without earlier fathers is driven by these early births, we re-estimated the model using only focal fathers from the 2010–2012 policy period onwards, omitting the terms involving the 2010 policy period.
+
+Table @tbl-r2010 compares the peer effects overall and by education, and Figure @fig-r2010-past and Table @tbl-r2010-past by cumulative prior leave-taking, to those from the main analysis. Differences in all estimates are negligible given their uncertainty, suggesting that the main results are not driven by the early years of the data.
+
+```{r}
+#| label: tbl-r2010
+#| tbl-cap: "Peer effect overall and by education from the main analysis and from the model re-estimated using only focal births from the 2010–2012 policy period onwards."
+tab(ace_table_by_model_education(list("Main analysis" = main, "Re-estimated, 2010 onwards" = r2010)))
+```
+
+```{r}
+#| label: tbl-r2010-past
+#| tbl-cap: "Peer effect by the number of prior quota users in the workplace context (see Table @tbl-past), from the main analysis and from the model re-estimated using only focal fathers from the 2010–2012 policy period onwards."
+tab(ace_table_by_model(list("Main analysis" = main, "Re-estimated, 2010 onwards" = r2010), "history_past_leaves"))
+```
+
+::: center
+![Peer effect by cumulative prior leave-taking, with births without any earlier fathers in the workplace context shown separately, from the main analysis and from the model re-estimated using only focal fathers from the 2010–2012 policy period onwards. Posterior means and 95% posterior intervals.](../figures/supp_r2010_peer_effect_by_past_leaves.png){#fig-r2010-past width="100%"}
+:::
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+#### Unobserved confounding {#sec-unobserved-confounding}
+
+The main identifying assumption that can be violated is that there are no unobserved factors affecting the leave-taking of both the peer and the focal father beyond the effects of all observed covariates, such as lasting changes in the leave culture of the workplace context. Because the model includes workplace-specific intercepts, year-specific industry and regional effects, and the cumulative prior leave-taking in the workplace context, such a factor would have to vary over time within the workplace context: it would have to arise after the earlier births in the workplace context, persist from the peer birth to the focal birth, and change the leave-taking of both fathers without being reflected in earlier fathers' leave use. Examples are a new supervisor, a change in HR policy or work organisation, or a threat of downsizing shortly before the peer birth. For later births, such changes are increasingly reflected in cumulative prior leave-taking, so they would bias mainly the estimates for the first births after the change. To assess how sensitive our results are to such a factor, we estimated a variant of the model used in the main analysis with an additional binary unobserved confounder $U$. $U$ was assumed to be shared by the peer and the focal father, independent across pairs for simplicity, with marginal prevalence $P(U = 1) = 0.5$, and to shift the log-odds of using the quota by $\gamma$ for both the peer and the focal. For the focal father,
+$$
+P(L_f = 1 \mid L_p, S_f, U) = \textrm{logit}^{-1}(\eta_f + \gamma U),
+$$
+where $\eta_f$ is the linear predictor with same form as in the main analysis, and for the peer, $P(L_p = 1 \mid U, y) = \textrm{logit}^{-1}(\theta_y + \gamma U)$, where $\theta_y$ was chosen so that the probability matches the observed proportion of peers using the quota in birth year $y$ of the peer. From this, $\pi_{1} = P(U = 1 \mid L_p = 1, y)$ and $\pi_{0} = P(U = 1 \mid L_p = 0, y)$, so that $U$ is more common among births whose peer used the quota. For fixed value of confounder strength $\gamma$, the focal father's likelihood is a two-component mixture over $U$ with $P(U = 1)$ equal to $\pi_1$ if the peer used the quota and $\pi_0$ if not. The overall peer effect, denoted by $\textrm{ACE}(\gamma)$, averages the effect of the peer's leave over this distribution of $U$:
+$$
+\begin{aligned}
+\textrm{ACE}(\gamma) = \frac{1}{n}\sum_{i} \sum_{u = 0}^1 & P(U = u \mid L_{p,i}, y_i) \\
+& \times \left[P(L_i = 1 \mid \textrm{do}(L_{p,i} = 1), S_i, u) - P(L_i = 1 \mid \textrm{do}(L_{p,i} = 0), S_i, u)\right].
+\end{aligned}
+$$
+With $\gamma = 0$, the model reduces to that of the main analysis. We refitted the model with $\gamma = 0.5, 1, 1.15$ and $1.5$. For other values, to avoid computational burden of the process, we approximated the peer effect using the posterior of the main analysis as
+$$
+\textrm{ACE}(\gamma) \approx \textrm{ACE} - \frac{1}{n}\sum_{i}
+\left[\textrm{logit}^{-1}(\textrm{logit}(p_{0i}) + \gamma) - p_{0i}\right](\pi_{1,i} - \pi_{0,i}),
+$$
+where $\textrm{ACE}$ is the overall peer effect and $p_{0i} = P(L_i = 1 \mid \textrm{do}(L_{p,i} = 0), S_i)$ from the main analysis. Table @tbl-sens-exact compares the approximation with the refitted models, showing that using the approximation is sufficiently accurate in our case.
+
+To express the strength of $U$ on the probability scale, we report $\delta(\gamma)$, the increase in the focal fathers' probability of using the quota when $U$ changes from 0 to 1, averaged over the focal fathers at their observed covariates and peer leave. As benchmarks, we used observed factors that are shared by the peer and the focal father: the difference between workplaces whose intercepts are two standard deviations apart ($2\sigma_u = 0.678$ on the log-odds scale), and the difference between the industries with the highest and the lowest uptake (0.907 in log-odds scale), averaged over the study period. Both were expressed on the same scale as $\delta$, so their comparison with $\delta$ is equivalent to a comparison on the log-odds scale.
+
+
+Figure @fig-sensitivity shows the curve of the peer effect under the unobserved confounder of increasing strength. The posterior mean of the peer effect reaches zero at $\delta =$ `r tip[[2]][1]` pp and the lower limit of its 95% posterior interval at `r tip[[2]][2]` pp, whereas the benchmarks correspond to `r tip[[2]][3]` pp (workplaces two standard deviations apart) and `r tip[[2]][4]` pp (industries with the highest and the lowest uptake). At the tipping point, $U$ is on average about 28 percentage points more common among births whose peer used the quota, so it must increase the focal father's probability of using the quota by more than three times the estimated peer effect. Such a change in the leave culture would exceed the stable differences between workplaces two standard deviations apart and the differences between the highest- and lowest-uptake industries.
+
+::: center
+![Peer effect under an unobserved confounder by its effect on the probability of using the quota ($\delta$), from the approximation (line) and the refitted models (points), with the benchmarks (dotted lines). Posterior means and 95% posterior intervals.](../figures/supp_sensitivity_unobserved_confounder.png){#fig-sensitivity width="100%"}
+:::
+
+```{r}
+#| label: tbl-sens-exact
+#| tbl-cap: "Peer effect (pp) under the unobserved confounder from the approximation and the refitted models, by the effect of the confounder on the log-odds ($\\gamma$) and on the probability of using the quota ($\\delta$, pp)."
+tab(sensitivity_table("../result_files/sensitivity_confounder_u_wp_occ_fb.rds"))
+```
+
